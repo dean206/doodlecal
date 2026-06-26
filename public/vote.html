@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Vote on Meeting Time</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #f5f5f7; color: #1d1d1f; min-height: 100vh; display: flex; align-items: flex-start; justify-content: center; padding: 48px 16px; }
+    .card { background: #fff; border-radius: 18px; box-shadow: 0 2px 20px rgba(0,0,0,0.08); padding: 40px; width: 100%; max-width: 560px; }
+    .tag { display: inline-block; background: #e8f3ff; color: #0071e3; font-size: 0.78rem; font-weight: 600; border-radius: 6px; padding: 3px 8px; margin-bottom: 12px; }
+    h1 { font-size: 1.5rem; font-weight: 700; margin-bottom: 6px; }
+    .desc { color: #6e6e73; font-size: 0.95rem; margin-bottom: 28px; }
+    label { display: block; font-size: 0.85rem; font-weight: 600; color: #3a3a3c; margin-bottom: 6px; }
+    input[type="text"] { width: 100%; border: 1.5px solid #d1d1d6; border-radius: 10px; padding: 10px 14px; font-size: 1rem; font-family: inherit; outline: none; transition: border-color 0.15s; }
+    input[type="text"]:focus { border-color: #0071e3; }
+    .field { margin-bottom: 24px; }
+    .slots-label { font-size: 0.85rem; font-weight: 600; color: #3a3a3c; margin-bottom: 12px; }
+    .slot-list { display: flex; flex-direction: column; gap: 10px; margin-bottom: 28px; }
+    .slot-item { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border: 1.5px solid #d1d1d6; border-radius: 12px; cursor: pointer; transition: border-color 0.15s, background 0.15s; user-select: none; }
+    .slot-item:hover { border-color: #0071e3; background: #f0f7ff; }
+    .slot-item.selected { border-color: #0071e3; background: #e8f3ff; }
+    .slot-check { width: 22px; height: 22px; border: 2px solid #d1d1d6; border-radius: 6px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; transition: all 0.15s; }
+    .slot-item.selected .slot-check { background: #0071e3; border-color: #0071e3; }
+    .slot-check svg { display: none; }
+    .slot-item.selected .slot-check svg { display: block; }
+    .slot-text { font-size: 0.95rem; font-weight: 500; }
+    .submit-btn { width: 100%; background: #0071e3; color: #fff; border: none; border-radius: 10px; padding: 14px; font-size: 1rem; font-weight: 600; cursor: pointer; transition: background 0.15s; }
+    .submit-btn:hover { background: #0058b0; }
+    .submit-btn:disabled { background: #a1c4f0; cursor: not-allowed; }
+    .success { display: none; text-align: center; padding: 20px 0; }
+    .success .big { font-size: 2.5rem; margin-bottom: 12px; }
+    .success p { color: #6e6e73; font-size: 0.95rem; }
+    .loading { text-align: center; padding: 40px 0; color: #8e8e93; }
+    .hint { font-size: 0.8rem; color: #8e8e93; margin-top: 6px; }
+  </style>
+</head>
+<body>
+<div class="card">
+  <div id="loading" class="loading">Loading poll…</div>
+  <div id="content" style="display:none">
+    <div class="tag">Meeting Poll</div>
+    <h1 id="pollTitle"></h1>
+    <p class="desc" id="pollDesc"></p>
+    <div class="field">
+      <label for="voterName">Your name *</label>
+      <input type="text" id="voterName" placeholder="Enter your name">
+      <p class="hint">Provide your name so the organizer knows who voted.</p>
+    </div>
+    <div class="slots-label">Which times work for you? (select all that apply)</div>
+    <div class="slot-list" id="slotList"></div>
+    <button class="submit-btn" id="submitBtn">Submit availability</button>
+  </div>
+  <div class="success" id="success">
+    <div class="big">✓</div>
+    <h2 style="margin-bottom:8px">Thanks for voting!</h2>
+    <p>The organizer will pick the best time and reach out.</p>
+  </div>
+</div>
+<script>
+  const pollId = location.pathname.split('/').pop();
+  let slots = [];
+
+  async function load() {
+    try {
+      const res = await fetch(`/api/polls/${pollId}`);
+      const data = await res.json();
+      slots = data.slots;
+      document.getElementById('pollTitle').textContent = data.poll.title;
+      const descEl = document.getElementById('pollDesc');
+      descEl.textContent = data.poll.description || `Organized by ${data.poll.organizer}`;
+      const list = document.getElementById('slotList');
+      slots.forEach(slot => {
+        const item = document.createElement('div');
+        item.className = 'slot-item';
+        item.dataset.id = slot.id;
+        item.innerHTML = `
+          <div class="slot-check">
+            <svg width="12" height="10" viewBox="0 0 12 10" fill="none">
+              <path d="M1 5l3.5 3.5L11 1" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
+          <span class="slot-text">${slot.label}</span>`;
+        item.addEventListener('click', () => item.classList.toggle('selected'));
+        list.appendChild(item);
+      });
+      document.getElementById('loading').style.display = 'none';
+      document.getElementById('content').style.display = 'block';
+    } catch (e) {
+      document.getElementById('loading').textContent = 'Poll not found.';
+    }
+  }
+
+  document.getElementById('submitBtn').addEventListener('click', async () => {
+    const name = document.getElementById('voterName').value.trim();
+    if (!name) { alert('Please enter your name.'); return; }
+    const selected = [...document.querySelectorAll('.slot-item.selected')].map(el => el.dataset.id);
+    if (!selected.length) { alert('Please select at least one time that works for you.'); return; }
+    const btn = document.getElementById('submitBtn');
+    btn.disabled = true; btn.textContent = 'Submitting…';
+    try {
+      await fetch(`/api/polls/${pollId}/vote`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ voterName: name, slotIds: selected }) });
+      document.getElementById('content').style.display = 'none';
+      document.getElementById('success').style.display = 'block';
+    } catch (e) { alert('Something went wrong. Please try again.'); btn.disabled = false; btn.textContent = 'Submit availability'; }
+  });
+
+  load();
+</script>
+</body>
+</html>
